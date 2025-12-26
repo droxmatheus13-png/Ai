@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Five Night's at's History's</title>
+    <style>
+        :root { --green: #00ff41; --red: #ff0000; --blue: #00d4ff; }
+        body { margin: 0; overflow: hidden; background: #000; font-family: 'Courier New', monospace; color: white; touch-action: none; }
+        
+        /* TELAS DE JUMPSCARE */
+        #jumpscare-bonz, #jumpscare-nosey {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: black; display: none; z-index: 10000;
+            flex-direction: column; align-items: center; justify-content: center;
+        }
+        #jumpscare-bonz img, #jumpscare-nosey img { max-width: 100%; max-height: 100%; object-fit: contain; }
+
+        /* HUD & VIRUS */
+        #hud { top: 10px; left: 10px; display: none; }
+        #virus-screen { 
+            top: 0; left: 0; width: 100%; height: 100%; 
+            background: rgba(255, 0, 0, 0.2); display: none; 
+            flex-direction: column; align-items: center; justify-content: center; 
+            z-index: 5000; pointer-events: auto; border: 20px solid red; box-sizing: border-box;
+        }
+
+        /* TABLET */
+        #tablet { top: 0; left: 0; width: 100%; height: 100%; background: #050505; display: none; z-index: 2000; border: 10px solid #222; }
+        #mapa-view { position: relative; width: 280px; height: 220px; margin: 20px auto; border: 2px solid var(--green); background: rgba(0,255,65,0.05); }
+        .cam-btn { position: absolute; width: 40px; height: 30px; background: #000; border: 1px solid var(--green); color: var(--green); font-size: 10px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+        .animatronic-marker { position: absolute; width: 15px; height: 15px; border-radius: 3px; z-index: 10; animation: blink 1s infinite alternate; }
+        @keyframes blink { from { opacity: 1; } to { opacity: 0.5; } }
+
+        /* CONTROLES */
+        .ui-controls { position: fixed; bottom: 20px; width: 100%; display: flex; justify-content: center; gap: 20px; z-index: 500; }
+        .btn { padding: 15px 25px; background: #111; color: white; border: 2px solid #fff; font-weight: bold; cursor: pointer; }
+        
+        .bar-container { width: 150px; height: 15px; border: 1px solid #fff; margin: 5px 0; }
+        #relogio { font-size: 1.8rem; color: var(--red); }
+    </style>
+</head>
+<body>
+
+<div id="jumpscare-bonz">
+    <img src="https://media.giphy.com/media/l0HlxA19U2Lw0u0uI/giphy.gif" alt="Jumpscare Bonz">
+</div>
+<div id="jumpscare-nosey">
+    <img src="https://media.giphy.com/media/l0HlJz5fA8uM2gGkI/giphy.gif" alt="Jumpscare Nosey">
+</div>
+
+<div id="virus-screen">
+    <h1 style="color:white; font-size: 3rem;">VÍRUS BALONBOY DETECTADO</h1>
+    <p>SISTEMA COMPROMETIDO - ERRO 404</p>
+    <button class="btn" onclick="limparVirus()" style="background:red;">REINICIAR SISTEMA</button>
+</div>
+
+<div id="hud">
+    ENERGIA: <div class="bar-container"><div id="e-fill" style="background:var(--green); width:100%; height:100%;"></div></div>
+    <div id="relogio">12:00 AM</div>
+</div>
+
+<div id="tablet">
+    <h2 style="text-align:center; color:var(--green);">MONITOR DE SEGURANÇA (7 CÂMERAS)</h2>
+    <div id="mapa-view">
+        <div id="marker-bonz" class="animatronic-marker" style="background:red; display:none;"></div>
+        <div id="marker-nosey" class="animatronic-marker" style="background:blue; display:none;"></div>
+
+        <button class="cam-btn" style="top:10px; left:120px;" onclick="clickCam(1)">C1</button>
+        <button class="cam-btn" style="top:50px; left:20px;" onclick="clickCam(2)">C2</button>
+        <button class="cam-btn" style="top:50px; left:220px;" onclick="clickCam(3)">C3</button>
+        <button class="cam-btn" style="top:100px; left:120px;" onclick="clickCam(4)">C4</button>
+        <button class="cam-btn" style="top:150px; left:20px;" onclick="clickCam(5)">C5</button>
+        <button class="cam-btn" style="top:150px; left:220px;" onclick="clickCam(6)">C6</button>
+        <button class="cam-btn" style="top:180px; left:120px;" onclick="clickCam(7)">C7</button>
+    </div>
+    <button class="btn" style="display:block; margin: 20px auto;" onclick="toggleTablet()">BAIXAR TABLET</button>
+</div>
+
+<div class="ui-controls">
+    <button class="btn" onclick="togglePorta()">PORTA</button>
+    <button class="btn" onclick="toggleTablet()">TABLET</button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+    let scene, camera, renderer, porta, bonzMesh, noseyMesh, luzSala, bulbo;
+    let energia = 100, emJogo = false, portaAberta = true, tabletAberto = false;
+    let pitch = 0, yaw = 0, tempo = 0, virusAtivo = false;
+    let bonzPos = 1, noseyPos = 1, camAtual = 1;
+
+    // Posições dos animatrônicos no mapa (simulação para os quadrados)
+    const animatronicMapPositions = {
+        1: { top: '10px', left: '140px' }, // CAM 1
+        2: { top: '60px', left: '40px' },  // CAM 2
+        3: { top: '60px', left: '220px' }, // CAM 3
+        4: { top: '110px', left: '140px' },// CAM 4
+        5: { top: '160px', left: '40px' }, // CAM 5
+        6: { top: '160px', left: '220px' },// CAM 6
+        7: { top: '190px', left: '140px' },// CAM 7 (Entrada do escritório)
+        8: { top: '190px', left: '140px' } // CAM 7, mas dentro do escritório (pra jumpscare)
+    };
+
+    // Sons (URLs de exemplo, substitua por seus próprios arquivos de áudio)
+    const audioJumpscareBonz = new Audio('https://www.myinstants.com/media/instants_s_s_s_s_s.mp3'); 
+    const audioJumpscareNosey = new Audio('https://www.myinstants.com/media/instants/screech.mp3');
+    const audioVirus = new Audio('https://www.myinstants.com/media/instants/error-sound-effect.mp3');
+
+    document.addEventListener('mousemove', (e) => {
+        if (!tabletAberto && emJogo) {
+            yaw -= e.movementX * 0.003;
+            pitch -= e.movementY * 0.003;
+            pitch = Math.max(-Math.PI/2.2, Math.min(Math.PI/2.2, pitch));
+        }
+    });
+
+    function iniciar() {
+        // Remove o botão de iniciar jogo
+        const startBtn = document.getElementById('start-game-btn');
+        if (startBtn) startBtn.remove();
+
+        scene = new THREE.Scene();
+        camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 1000);
+        renderer = new THREE.WebGLRenderer({antialias: true});
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.body.appendChild(renderer.domElement);
+
+        // ILUMINAÇÃO
+        luzSala = new THREE.PointLight(0xffffff, 1, 15);
+        luzSala.position.set(0, 5, 0); scene.add(luzSala);
+        scene.add(new THREE.AmbientLight(0xffffff, 0.1));
+
+        // CHÃO, MESA, LÂMPADA, TUBULAÇÃO, PORTA
+        const floor = new THREE.Mesh(new THREE.PlaneGeometry(20, 20), new THREE.MeshStandardMaterial({color: 0x050505}));
+        floor.rotation.x = -Math.PI/2; scene.add(floor);
+        const mesa = new THREE.Mesh(new THREE.BoxGeometry(4, 0.8, 2), new THREE.MeshStandardMaterial({color: 0x2a1a0a}));
+        mesa.position.set(0, 0.4, -2); scene.add(mesa);
+        bulbo = new THREE.Mesh(new THREE.SphereGeometry(0.2), new THREE.MeshStandardMaterial({emissive: 0xffff00}));
+        bulbo.position.set(0, 5.8, 0); scene.add(bulbo);
+        const duto = new THREE.Mesh(new THREE.BoxGeometry(3, 1, 10), new THREE.MeshStandardMaterial({color: 0x333333}));
+        duto.position.set(0, 5.5, -2); scene.add(duto);
+        porta = new THREE.Mesh(new THREE.BoxGeometry(4, 6, 0.2), new THREE.MeshStandardMaterial({color: 0x222}));
+        porta.position.set(0, 3, -5.5); scene.add(porta);
+
+        // INIMIGOS (Apenas os meshes 3D, sua posição no mapa é lógica)
+        bonzMesh = new THREE.Mesh(new THREE.BoxGeometry(1, 2, 1), new THREE.MeshStandardMaterial({color: 0xff0000}));
+        bonzMesh.position.set(0, 1, -12); scene.add(bonzMesh);
+        noseyMesh = new THREE.Mesh(new THREE.SphereGeometry(0.4), new THREE.MeshStandardMaterial({color: 0x00ff00}));
+        noseyMesh.position.set(0, 5.5, -8); scene.add(noseyMesh);
+
+        camera.position.set(0, 1.8, 1);
+        emJogo = true;
+        document.getElementById('hud').style.display = 'block';
+        
+        mainLoop();
+        render();
+    }
+
+    function mainLoop() {
+        setInterval(() => {
+            if(!emJogo) return;
+            tempo++;
+            document.getElementById('relogio').innerText = Math.floor(tempo/10) + ":00 AM";
+
+            // ENERGIA
+            let consumo = (portaAberta ? 0.1 : 0.8) + (tabletAberto ? 0.4 : 0);
+            energia -= consumo;
+            document.getElementById('e-fill').style.width = energia + "%";
+            if(energia <= 0) gameOver("SEM ENERGIA", null);
+
+            // VÍRUS BALONBOY
+            if(!virusAtivo && Math.random() > 0.98) { // Chance menor para o vírus não ser tão frequente
+                virusAtivo = true;
+                document.getElementById('virus-screen').style.display = 'flex';
+                if(tabletAberto) toggleTablet();
+                audioVirus.play(); // Toca som de vírus
+            }
+
+            // IA INIMIGOS - MAIS LENTA (AJUSTADO)
+            let speedFactor = virusAtivo ? 4 : 0.8; // Velocidade base mais lenta, vírus acelera 4x
+            
+            // BONZ
+            if(Math.random() > (0.95 / speedFactor)) { // Bonz mais lento
+                bonzPos++;
+                if (bonzPos > 7) bonzPos = 7; // Bonz chega na CAM 7 (entrada)
+                if (bonzPos === 7 && portaAberta) { // Se Bonz está na porta e ela está aberta
+                    gameOver("BONZ TE PEGOU", 'bonz');
+                } else if (bonzPos === 7 && !portaAberta) {
+                    bonzPos = 1; // Bonz volta ao início se a porta estiver fechada
+                }
+            }
+
+            // NOSEY
+            if(Math.random() > (0.97 / speedFactor)) { // Nosey mais lento
+                noseyPos++;
+                if (noseyPos > 7) noseyPos = 7; // Nosey chega na CAM 7 (entrada)
+                if (noseyPos === 7) {
+                    // Simula se o jogador está olhando para o duto (pitch > 0.8, aprox. olhando para cima)
+                    if (pitch < 0.8) { // Se não estiver olhando para cima o suficiente
+                        gameOver("NOSEY TE PEGOU PELO TETO", 'nosey');
+                    } else {
+                        noseyPos = 1; // Nosey recua se for visto
+                    }
+                }
+            }
+            
+            // ATUALIZAR MARCADORES NO MAPA
+            atualizarMapMarkers();
+
+            // VITÓRIA
+            if(tempo >= 60) { gameOver("6 AM - VOCÊ SOBREVIVEU!", null); }
+        }, 1000); // Roda a cada 1 segundo
+    }
+
+    function atualizarMapMarkers() {
+        const markerBonz = document.getElementById('marker-bonz');
+        const markerNosey = document.getElementById('marker-nosey');
+
+        // Posição de Bonz
+        if (bonzPos <= 7) { // Apenas mostra se Bonz não está na sua sala
+            const pos = animatronicMapPositions[bonzPos];
+            markerBonz.style.top = pos.top;
+            markerBonz.style.left = pos.left;
+            markerBonz.style.display = 'block';
+        } else {
+            markerBonz.style.display = 'none'; // Esconde se Bonz está na sala
+        }
+
+        // Posição de Nosey
+        if (noseyPos <= 7) { // Apenas mostra se Nosey não está na sua sala
+            const pos = animatronicMapPositions[noseyPos];
+            markerNosey.style.top = pos.top;
+            markerNosey.style.left = pos.left;
+            markerNosey.style.display = 'block';
+        } else {
+            markerNosey.style.display = 'none'; // Esconde se Nosey está na sala
+        }
+    }
+
+    function limparVirus() {
+        virusAtivo = false;
+        document.getElementById('virus-screen').style.display = 'none';
+    }
+
+    function toggleTablet() {
+        if(virusAtivo) return; 
+        tabletAberto = !tabletAberto;
+        document.getElementById('tablet').style.display = tabletAberto ? 'block' : 'none';
+    }
+
+    function togglePorta() { portaAberta = !portaAberta; porta.position.y = portaAberta ? 3 : -0.5; }
+    function clickCam(n) { camAtual = n; alert("Câmera " + n + " selecionada."); } // Apenas um alerta por enquanto
+
+    function gameOver(reason, animatronic) {
+        emJogo = false;
+        if (animatronic === 'bonz') {
+            document.getElementById('jumpscare-bonz').style.display = 'flex';
+            audioJumpscareBonz.play();
+        } else if (animatronic === 'nosey') {
+            document.getElementById('jumpscare-nosey').style.display = 'flex';
+            audioJumpscareNosey.play();
+        } else {
+            // Se for vitória ou outro tipo de Game Over sem jumpscare
+            alert(reason);
+        }
+        setTimeout(() => { location.reload(); }, 3000); // Recarrega após 3 segundos
+    }
+
+    function render() {
+        requestAnimationFrame(render);
+        if(!tabletAberto && emJogo) { // Renderiza o 3D apenas se o tablet não estiver aberto
+            camera.rotation.set(pitch, yaw, 0, 'YXZ');
+            renderer.render(scene, camera);
+        }
+        // Quando o tablet está aberto ou o vírus, o renderer não precisa ser chamado
+    }
+
+    // Botão de início na tela (fora do Three.js para ser simples)
+    window.onload = () => {
+        let btnStart = document.createElement('button');
+        btnStart.id = 'start-game-btn';
+        btnStart.innerText = "CLIQUE PARA JOGAR: FIVE NIGHT'S AT'S HISTORY'S";
+        btnStart.className = "btn";
+        btnStart.style.position = "fixed"; btnStart.style.top = "50%"; btnStart.style.left = "50%";
+        btnStart.style.transform = "translate(-50%, -50%)"; btnStart.style.zIndex = "9999";
+        document.body.appendChild(btnStart);
+        btnStart.onclick = iniciar; // Chama a função iniciar para configurar o jogo
+    }
+</script>
+</body>
+</html>
